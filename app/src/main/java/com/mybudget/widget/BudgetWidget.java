@@ -25,13 +25,15 @@ public class BudgetWidget extends AppWidgetProvider {
         Budget b = new Budget(c);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
         int level = b.level();
-        int text = level == 2 ? 0xFFFFFFFF : 0xFF171A12;
-        v.setInt(R.id.root, "setBackgroundResource", new int[]{R.drawable.lime, R.drawable.yellow, R.drawable.red}[level]);
+        int text = b.heroText();
+        v.setInt(R.id.root, "setBackgroundResource", b.panel(c));
+        v.setInt(R.id.hero, "setBackgroundResource", b.hero());
         v.setTextViewText(R.id.left, b.money(b.left()));
         v.setTextViewText(R.id.sub, "left of " + b.money(b.limit()));
         v.setTextViewText(R.id.today, "Today you can spend " + b.money(b.today()));
         v.setTextViewText(R.id.recent, b.recent());
-        for (int id : new int[]{R.id.left, R.id.sub, R.id.today, R.id.recent}) v.setTextColor(id, text);
+        for (int id : new int[]{R.id.brand, R.id.left, R.id.sub, R.id.today}) v.setTextColor(id, text);
+        v.setTextColor(R.id.recent, b.dark(c) ? 0xFFF5E9C8 : 0xFF2B2410);
         v.setProgressBar(R.id.bar, 100, b.percent(), false);
         v.setProgressBar(R.id.barLight, 100, b.percent(), false);
         v.setViewVisibility(R.id.bar, level == 2 ? View.GONE : View.VISIBLE);

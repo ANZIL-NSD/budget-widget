@@ -1,6 +1,7 @@
 package com.mybudget.widget;
 
 import android.content.Context;
+import android.content.res.Configuration;
 import android.content.SharedPreferences;
 import java.text.DecimalFormat;
 import java.text.SimpleDateFormat;
@@ -16,6 +17,19 @@ class Budget {
     private final SharedPreferences p;
 
     Budget(Context c) { p = c.getSharedPreferences("budget", Context.MODE_PRIVATE); }
+
+    String theme() { return p.getString("theme", "Auto"); }
+    void nextTheme() {
+        String t = theme();
+        p.edit().putString("theme", t.equals("Auto") ? "Light" : t.equals("Light") ? "Dark" : t.equals("Dark") ? "Night" : "Auto").apply();
+    }
+    boolean dark(Context c) {
+        if (theme().equals("Auto")) return (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        return !theme().equals("Light");
+    }
+    int panel(Context c) { return theme().equals("Night") ? R.drawable.panel_night : dark(c) ? R.drawable.panel_dark : R.drawable.panel_light; }
+    int hero() { return new int[]{R.drawable.lime, R.drawable.yellow, R.drawable.red}[level()]; }
+    int heroText() { return level() == 2 ? 0xFFFFF1C9 : 0xFF171A12; }
 
     String cur() { return p.getString("cur", "INR"); }
     void setCur(String c) { p.edit().putString("cur", c).apply(); }
