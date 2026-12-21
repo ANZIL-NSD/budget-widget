@@ -1,7 +1,6 @@
 package com.mybudget.widget;
 
 import android.content.Context;
-import android.content.res.Configuration;
 import android.content.SharedPreferences;
 import java.text.DecimalFormat;
 import java.text.SimpleDateFormat;
@@ -18,18 +17,12 @@ class Budget {
 
     Budget(Context c) { p = c.getSharedPreferences("budget", Context.MODE_PRIVATE); }
 
-    String theme() { return p.getString("theme", "Auto"); }
-    void nextTheme() {
-        String t = theme();
-        p.edit().putString("theme", t.equals("Auto") ? "Light" : t.equals("Light") ? "Dark" : t.equals("Dark") ? "Night" : "Auto").apply();
-    }
-    boolean dark(Context c) {
-        if (theme().equals("Auto")) return (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        return !theme().equals("Light");
-    }
-    int panel(Context c) { return theme().equals("Night") ? R.drawable.panel_night : dark(c) ? R.drawable.panel_dark : R.drawable.panel_light; }
+    String theme() { return p.getString("theme", "Ruby").equals("Noir") ? "Noir" : "Ruby"; }
+    void nextTheme() { p.edit().putString("theme", theme().equals("Ruby") ? "Noir" : "Ruby").apply(); }
+    int panel() { return theme().equals("Noir") ? R.drawable.panel_noir : R.drawable.panel_ruby; }
     int hero() { return new int[]{R.drawable.lime, R.drawable.yellow, R.drawable.red}[level()]; }
-    int heroText() { return level() == 2 ? 0xFFFFF1C9 : 0xFF171A12; }
+    int heroText() { return 0xFFFFF1C9; }
+    String status() { return new String[]{"On track", "Half used", "LIMIT ALERT: over 80%"}[level()]; }
 
     String cur() { return p.getString("cur", "INR"); }
     void setCur(String c) { p.edit().putString("cur", c).apply(); }
@@ -66,6 +59,7 @@ class Budget {
         l.add(new String[]{NAMES[i], String.valueOf(price(i)), String.valueOf(System.currentTimeMillis())});
         write(l);
     }
+    void reset() { write(new ArrayList<>()); }
     void undo() {
         List<String[]> l = items();
         if (!l.isEmpty()) { l.remove(l.size() - 1); write(l); }

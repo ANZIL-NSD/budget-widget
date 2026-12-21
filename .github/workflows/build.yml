@@ -14,9 +14,33 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - uses: actions/cache@v4
+        with:
+          path: app/key.jks
+          key: signing-key-v1
+      - run: test -f app/key.jks || keytool -genkeypair -keystore app/key.jks -storepass android -keypass android -alias k -keyalg RSA -keysize 2048 -validity 10000 -dname CN=Anzora
       - run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
       - run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Budget.apk
-          gh release create "v${{ github.run_number }}" Budget.apk --title "Budget app"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          script: bash test.sh
+      - run: cp app-debug.apk Budget.apk && gh release create "v${{ github.run_number }}" Budget.apk screen.png --title "Anzora Budget Planner"
         env:
           GH_TOKEN: ${{ github.token }}
