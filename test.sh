@@ -1,4 +1,5 @@
 set -e
+trap 's=$?; if [ $s != 0 ]; then echo ---LOG---; adb logcat -d | grep -iE "mybudget|AndroidRuntime|monkey" | tail -60; fi' EXIT
 P=com.mybudget.widget
 open_app() { adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 5; }
 saved() { adb shell run-as $P cat shared_prefs/budget.xml | grep -o 'Chai,20000' | wc -l; }
