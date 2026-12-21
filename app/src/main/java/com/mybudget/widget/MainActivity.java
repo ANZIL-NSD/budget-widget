@@ -212,6 +212,9 @@ public class MainActivity extends Activity {
         page.setClipChildren(false);
         links.setClipChildren(false);
         page.addView(links, foot);
+        TextView legal = text(page, "© 2026 Anzora Creations. All rights reserved.", 13, GOLD);
+        legal.setGravity(Gravity.CENTER);
+        legal.setPadding(0, dp(20), 0, 0);
 
         int y = mainScroll == null ? 0 : mainScroll.getScrollY(), my = menuScroll == null ? 0 : menuScroll.getScrollY();
         mainScroll = new ScrollView(this);
