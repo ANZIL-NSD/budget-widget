@@ -7,11 +7,11 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.view.View;
+import android.graphics.Bitmap;
+import android.util.TypedValue;
 import android.widget.RemoteViews;
 
 public class BudgetWidget extends AppWidgetProvider {
-    private static final int[] BUTTONS = {R.id.b0, R.id.b1, R.id.b2};
-
     @Override public void onReceive(Context c, Intent i) {
         String a = i.getAction();
         if (a != null && a.startsWith("add")) { new Budget(c).add(Integer.parseInt(a.substring(3))); refresh(c); }
@@ -27,25 +27,38 @@ public class BudgetWidget extends AppWidgetProvider {
 
     static RemoteViews views(Context c) {
         Budget b = new Budget(c);
+        Look k = new Look(c);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
-        int level = b.level();
-        int text = b.heroText();
-        v.setInt(R.id.root, "setBackgroundResource", b.panel());
-        v.setInt(R.id.hero, "setBackgroundResource", b.hero());
+        int level = b.level(), accent = k.colour(3), ink = k.cardText(level);
+        float size = Math.min(115, k.text()) / 100f;
+        v.setImageViewBitmap(R.id.panel, Look.picture(Look.box(k.colour(1), accent, 48), 360, 360));
+        v.setImageViewBitmap(R.id.cardbg, Look.picture(Look.box(k.card(level), accent, 40), 400, 180));
         v.setTextViewText(R.id.left, b.money(b.left()));
         v.setTextViewText(R.id.sub, "left of " + b.money(b.limit()) + " · " + b.status());
         v.setTextViewText(R.id.today, "Today you can spend " + b.money(b.today()));
         v.setTextViewText(R.id.recent, b.recent());
-        for (int id : new int[]{R.id.brand, R.id.left, R.id.sub, R.id.today}) v.setTextColor(id, text);
-        v.setProgressBar(R.id.bar, 100, b.percent(), false);
-        v.setProgressBar(R.id.barLight, 100, b.percent(), false);
-        v.setViewVisibility(R.id.bar, level == 2 ? View.GONE : View.VISIBLE);
-        v.setViewVisibility(R.id.barLight, level == 2 ? View.VISIBLE : View.GONE);
-        for (int i = 0; i < 3; i++) {
-            v.setTextViewText(BUTTONS[i], Budget.NAMES[i] + "\n" + b.money(b.price(i)));
-            v.setOnClickPendingIntent(BUTTONS[i], tap(c, "add" + i, i));
+        int[] ids = {R.id.brand, R.id.left, R.id.sub, R.id.today, R.id.recent};
+        float[] sizes = {10, 28, 11, 12, 11};
+        for (int i = 0; i < ids.length; i++) {
+            v.setTextViewTextSize(ids[i], TypedValue.COMPLEX_UNIT_SP, sizes[i] * size);
+            v.setTextColor(ids[i], i == 4 ? k.colour(4) : ink);
         }
-        v.setOnClickPendingIntent(R.id.undo, tap(c, "undo", 3));
+        v.setProgressBar(R.id.bar, 100, b.percent(), false);
+        v.setViewVisibility(R.id.flip, k.lights() ? View.VISIBLE : View.GONE);
+        int[] dots = {R.id.l0, R.id.l1, R.id.l2}, rgb = {0xFFFF4D6D, 0xFF4DFF88, 0xFF4DB8FF};
+        for (int i = 0; i < 3; i++) v.setTextColor(dots[i], k.rainbow() ? rgb[i] : accent);
+        v.setInt(R.id.flip, "setFlipInterval", 1100 - k.speed() * 100);
+
+        float d = c.getResources().getDisplayMetrics().density;
+        Bitmap face = Look.picture(Look.face(k.colour(2), accent, 2, 0, 5), 220, 110);
+        int[] buttons = {R.id.b0, R.id.b1, R.id.b2, R.id.undo}, bgs = {R.id.b0bg, R.id.b1bg, R.id.b2bg, R.id.undobg}, labels = {R.id.b0t, R.id.b1t, R.id.b2t, R.id.undot};
+        for (int i = 0; i < 4; i++) {
+            v.setImageViewBitmap(bgs[i], face);
+            v.setTextViewText(labels[i], i < 3 ? Budget.NAMES[i] + "\n" + b.money(b.price(i)) : "Undo");
+            v.setTextColor(labels[i], k.colour(4));
+            v.setTextViewTextSize(labels[i], TypedValue.COMPLEX_UNIT_SP, 12 * size);
+            v.setOnClickPendingIntent(buttons[i], tap(c, i < 3 ? "add" + i : "undo", i));
+        }
         v.setOnClickPendingIntent(R.id.left, PendingIntent.getActivity(c, 4, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE));
         return v;
     }

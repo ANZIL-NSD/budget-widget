@@ -17,11 +17,6 @@ class Budget {
 
     Budget(Context c) { p = c.getSharedPreferences("budget", Context.MODE_PRIVATE); }
 
-    String theme() { return p.getString("theme", "Ruby").equals("Noir") ? "Noir" : "Ruby"; }
-    void nextTheme() { p.edit().putString("theme", theme().equals("Ruby") ? "Noir" : "Ruby").apply(); }
-    int panel() { return theme().equals("Noir") ? R.drawable.panel_noir : R.drawable.panel_ruby; }
-    int hero() { return new int[]{R.drawable.lime, R.drawable.yellow, R.drawable.red}[level()]; }
-    int heroText() { return 0xFFFFF1C9; }
     String status() { return new String[]{"On track", "Half used", "LIMIT ALERT: over 80%"}[level()]; }
 
     String cur() { return p.getString("cur", "INR"); }
