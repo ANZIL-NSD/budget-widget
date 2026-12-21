@@ -25,10 +25,15 @@ public class MainActivity extends Activity {
     private Look k;
     private Budget b;
     private ValueAnimator glow;
+    private final java.util.List<android.animation.Animator> alive = new java.util.ArrayList<>();
+    private boolean open;
+    private ScrollView mainScroll, menuScroll;
+    private View shade;
 
     @Override protected void onCreate(Bundle s) {
         super.onCreate(s);
         b = new Budget(this);
+        open = getIntent().hasExtra("menu");
         if (getIntent().hasExtra("selftest")) {
             BudgetWidget.views(this).apply(this, new FrameLayout(this));
             Log.i("AnzoraTest", "widget ok");
@@ -36,17 +41,37 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onResume() { super.onResume(); draw(); }
-    @Override protected void onPause() { super.onPause(); if (glow != null) glow.cancel(); }
+    @Override protected void onPause() { super.onPause(); stop(); }
+    @Override public void onBackPressed() { if (open) slide(false); else super.onBackPressed(); }
+
+    private void stop() {
+        if (glow != null) glow.cancel();
+        for (android.animation.Animator a : alive) a.cancel();
+        alive.clear();
+    }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
     private void draw() {
-        if (glow != null) glow.cancel();
+        stop();
         k = new Look(this);
         GOLD = k.colour(3);
         CREAM = k.colour(4);
         LinearLayout page = column();
         page.setPadding(dp(18), dp(20), dp(18), dp(32));
+
+        TextView dots = text(page, "⋮", 30, GOLD);
+        dots.setGravity(Gravity.CENTER);
+        dots.setContentDescription("Open menu");
+        dots.setBackground(Look.button(k.colour(2), GOLD, getResources().getDisplayMetrics().density));
+        dots.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
+        ((LinearLayout.LayoutParams) dots.getLayoutParams()).gravity = Gravity.END;
+        dots.setOnClickListener(v -> slide(true));
+        LinearLayout menu = column();
+        menu.setPadding(dp(14), dp(20), dp(14), dp(32));
+        TextView close = text(menu, "✕  Close menu", 15, GOLD);
+        close.setPadding(dp(4), dp(8), dp(4), dp(8));
+        close.setOnClickListener(v -> slide(false));
 
         TextView brand = text(page, "ANZORA", 30, GOLD);
         brand.setLetterSpacing(0.4f);
@@ -96,18 +121,20 @@ public class MainActivity extends Activity {
         }
         page.addView(row);
 
-        LinearLayout last = panel(page, k.colour(0) == 0 ? 0 : Look.shade(k.colour(1), 2.2f));
+        LinearLayout last = panel(menu, k.colour(0) == 0 ? 0 : Look.shade(k.colour(1), 2.2f));
         heading(last, "LAST 3 EXPENSES");
         text(last, b.recent(), 15, CREAM).setLineSpacing(dp(6), 1f);
-        add(last, button("Undo last tap", 0, CREAM, v -> { b.undo(); changed(); }));
-        add(last, button("Reset this month", 1, 0xFF241705, v -> new AlertDialog.Builder(this)
+        LinearLayout actions = column();
+        page.addView(actions);
+        add(actions, button("Undo last tap", 0, CREAM, v -> { b.undo(); changed(); }));
+        add(actions, button("Reset this month", 1, 0xFF241705, v -> new AlertDialog.Builder(this)
                 .setTitle("Reset this month?")
                 .setMessage("This clears this month's " + b.cur() + " expenses. Your budget and prices stay.")
                 .setPositiveButton("Reset", (d, w) -> { b.reset(); changed(); })
                 .setNegativeButton("Cancel", null)
                 .show()));
 
-        LinearLayout set = panel(page, k.colour(0) == 0 ? 0 : Look.shade(k.colour(1), 2.2f));
+        LinearLayout set = panel(menu, k.colour(0) == 0 ? 0 : Look.shade(k.colour(1), 2.2f));
         heading(set, "SETTINGS");
         add(set, button("Currency: " + b.cur() + "  (tap to switch)", 0, CREAM, v -> { b.setCur(b.cur().equals("INR") ? "OMR" : "INR"); changed(); }));
         final EditText limit = field(set, "Monthly budget", b.limit());
@@ -124,7 +151,7 @@ public class MainActivity extends Activity {
             }
         }));
 
-        LinearLayout style = panel(page, Look.shade(k.colour(1), 2.2f));
+        LinearLayout style = panel(menu, Look.shade(k.colour(1), 2.2f));
         heading(style, "APPEARANCE");
         for (int i = 0; i < Look.PRESETS.length; i++) {
             final int n = i;
@@ -150,16 +177,87 @@ public class MainActivity extends Activity {
         add(style, button("RGB rainbow lights: " + (k.rainbow() ? "On" : "Off"), 0, CREAM, v -> { k.flip("rainbow", k.rainbow()); changed(); }));
         add(style, button("Restore original look", 0, CREAM, v -> { k.reset(); changed(); }));
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(k.colour(1));
-        scroll.addView(page);
-        int y = 0;
-        View old = ((android.view.ViewGroup) findViewById(android.R.id.content)).getChildAt(0);
-        if (old != null) y = old.getScrollY();
-        setContentView(scroll);
-        final int keep = y;
-        scroll.post(() -> scroll.scrollTo(0, keep));
+        // animated links at the foot of the main screen
+        LinearLayout links = new LinearLayout(this);
+        String[][] all = {
+            {"Instagram", "https://www.instagram.com/anziil.zyn?lqvp=Y29zZThxc2dwd3do"},
+            {"YouTube", "https://youtube.com/@webwizard17?si=62nkmHEmDq9vZcW4"},
+            {"GitHub", "https://github.com/ANZIL-NSD"}};
+        int[] art = {R.drawable.ic_photo, R.drawable.ic_video, R.drawable.ic_code};
+        for (int i = 0; i < 3; i++) {
+            final String url = all[i][1];
+            LinearLayout one = column();
+            one.setGravity(Gravity.CENTER_HORIZONTAL);
+            android.widget.ImageView icon = new android.widget.ImageView(this);
+            icon.setImageResource(art[i]);
+            icon.setBackground(Look.box(k.colour(2), GOLD, dp(32)));
+            icon.setPadding(dp(15), dp(15), dp(15), dp(15));
+            icon.setElevation(dp(6));
+            one.addView(icon, new LinearLayout.LayoutParams(dp(62), dp(62)));
+            text(one, all[i][0], 12, CREAM).setGravity(Gravity.CENTER);
+            one.setContentDescription("Open my " + all[i][0]);
+            one.setOnClickListener(v -> {
+                try {
+                    startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+                } catch (android.content.ActivityNotFoundException e) {
+                    Toast.makeText(this, "No app can open this link", Toast.LENGTH_SHORT).show();
+                }
+            });
+            links.addView(one, new LinearLayout.LayoutParams(0, -2, 1));
+            beat(icon, "scaleX", i);
+            beat(icon, "scaleY", i);
+        }
+        LinearLayout.LayoutParams foot = new LinearLayout.LayoutParams(-1, -2);
+        foot.topMargin = dp(32);
+        page.setClipChildren(false);
+        links.setClipChildren(false);
+        page.addView(links, foot);
+
+        int y = mainScroll == null ? 0 : mainScroll.getScrollY(), my = menuScroll == null ? 0 : menuScroll.getScrollY();
+        mainScroll = new ScrollView(this);
+        mainScroll.setFillViewport(true);
+        mainScroll.addView(page);
+        menuScroll = new ScrollView(this);
+        menuScroll.setFillViewport(true);
+        menuScroll.setBackgroundColor(k.colour(1));
+        menuScroll.setElevation(dp(16));
+        menuScroll.addView(menu);
+        shade = new View(this);
+        shade.setBackgroundColor(0xAA000000);
+        shade.setOnClickListener(v -> slide(false));
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(k.colour(1));
+        root.addView(mainScroll);
+        root.addView(shade);
+        int width = Math.min(dp(330), getResources().getDisplayMetrics().widthPixels * 86 / 100);
+        root.addView(menuScroll, new FrameLayout.LayoutParams(width, -1, Gravity.END));
+        menuScroll.setTranslationX(open ? 0 : width);
+        menuScroll.setVisibility(open ? View.VISIBLE : View.INVISIBLE);
+        shade.setVisibility(open ? View.VISIBLE : View.GONE);
+        setContentView(root);
+        final ScrollView one = mainScroll, two = menuScroll;
+        one.post(() -> { one.scrollTo(0, y); two.scrollTo(0, my); });
+    }
+
+    private void slide(boolean show) {
+        open = show;
+        final ScrollView m = menuScroll;
+        final View dim = shade;
+        float width = m.getLayoutParams().width;
+        m.setVisibility(View.VISIBLE);
+        dim.setVisibility(show ? View.VISIBLE : View.GONE);
+        m.animate().translationX(show ? 0 : width).setDuration(260)
+            .withEndAction(() -> { if (!show) m.setVisibility(View.INVISIBLE); }).start();
+    }
+
+    private void beat(View v, String property, int order) {
+        android.animation.ObjectAnimator a = android.animation.ObjectAnimator.ofFloat(v, property, 1f, 1.12f);
+        a.setDuration(800);
+        a.setStartDelay(order * 260);
+        a.setRepeatCount(ValueAnimator.INFINITE);
+        a.setRepeatMode(ValueAnimator.REVERSE);
+        a.start();
+        alive.add(a);
     }
 
     private interface Pick { void set(int value); }
