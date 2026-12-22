@@ -41,12 +41,12 @@ class Budget {
         List<String[]> out = new ArrayList<>();
         if (!p.getString(cur() + "month", "").equals(month())) return out;
         for (String line : p.getString(cur() + "items", "").split("\n"))
-            if (!line.isEmpty()) out.add(line.split(","));
+            { String[] e = line.trim().split(","); if (e.length == 3) out.add(e); }
         return out;
     }
     private void write(List<String[]> list) {
         StringBuilder s = new StringBuilder();
-        for (String[] e : list) s.append(String.join(",", e)).append('\n');
+        for (String[] e : list) s.append(s.length() == 0 ? "" : "\n").append(String.join(",", e));
         p.edit().putString(cur() + "month", month()).putString(cur() + "items", s.toString()).apply();
     }
     void add(int i) {
