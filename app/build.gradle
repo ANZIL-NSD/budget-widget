@@ -2,6 +2,6 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.mybudget.widget'
     compileSdk 34
-    defaultConfig { applicationId 'com.mybudget.widget'; minSdk 26; targetSdk 34; versionCode 7; versionName '7.0' }
+    defaultConfig { applicationId 'com.mybudget.widget'; minSdk 26; targetSdk 34; versionCode 10; versionName '10.0' }
     signingConfigs { debug { storeFile file('key.jks'); storePassword 'android'; keyAlias 'k'; keyPassword 'android' } }
 }

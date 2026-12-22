@@ -17,7 +17,50 @@ class Budget {
 
     Budget(Context c) { p = c.getSharedPreferences("budget", Context.MODE_PRIVATE); }
 
-    String status() { return new String[]{"On track", "Half used", "LIMIT ALERT: over 80%"}[level()]; }
+    String status() { return new String[]{"On track", "Over " + warn() + "% used", "LIMIT ALERT: over " + alert() + "%"}[level()]; }
+
+    int warn() { return p.getInt("warn", 50); }
+    int alert() { return p.getInt("alert", 80); }
+    void thresholds(int warn, int alert) { p.edit().putInt("warn", warn).putInt("alert", alert).apply(); }
+    String name(int i) { return p.getString("name" + i, NAMES[i]); }
+    String[] names() { return new String[]{name(0), name(1), name(2)}; }
+    void name(int i, String value) {
+        String v = clean(value);
+        p.edit().putString("name" + i, v.isEmpty() ? NAMES[i] : v).apply();
+    }
+    private static String clean(String s) {
+        String v = s.replaceAll("[,\\r\\n]", " ").trim();
+        return v.length() > 14 ? v.substring(0, 14).trim() : v;
+    }
+    boolean on(String key) { return p.getBoolean(key, true); }
+    void toggle(String key) { p.edit().putBoolean(key, !on(key)).apply(); }
+    void add(String name, long amount) {
+        List<String[]> l = items();
+        String v = clean(name);
+        l.add(new String[]{v.isEmpty() ? "Other" : v, String.valueOf(amount), String.valueOf(System.currentTimeMillis())});
+        write(l);
+    }
+    String report() {
+        StringBuilder s = new StringBuilder("Anzora Budget Planner\n");
+        for (String[] e : items())
+            s.append(new SimpleDateFormat("d MMM", Locale.US).format(new Date(Long.parseLong(e[2])))).append("  ")
+             .append(e[0]).append("  ").append(money(Long.parseLong(e[1]))).append('\n');
+        return s.append("Spent: ").append(money(spent())).append("\nLeft: ").append(money(left())).toString();
+    }
+    /** Short, practical advice worked out from this month's numbers. */
+    String advice() {
+        if (left() < 0) return "You are " + money(-left()) + " over budget. Stick to essentials until the 1st.";
+        Calendar c = Calendar.getInstance();
+        int passed = c.get(Calendar.DAY_OF_MONTH) * 100 / c.getActualMaximum(Calendar.DAY_OF_MONTH);
+        String s = percent() > passed + 10 ? "You are spending faster than the month is passing: " + percent() + "% used, " + passed + "% of the month gone."
+                : "Good pace: " + percent() + "% used, " + passed + "% of the month gone.";
+        java.util.Map<String, Long> sum = new java.util.HashMap<>();
+        for (String[] e : items()) sum.merge(e[0], Long.parseLong(e[1]), Long::sum);
+        String top = null;
+        for (String k : sum.keySet()) if (top == null || sum.get(k) > sum.get(top)) top = k;
+        if (top != null) s += " Your biggest cost is " + top + " at " + money(sum.get(top)) + ".";
+        return s + " Keep today under " + money(today()) + ".";
+    }
 
     String cur() { return p.getString("cur", "INR"); }
     void setCur(String c) { p.edit().putString("cur", c).apply(); }
@@ -51,7 +94,7 @@ class Budget {
     }
     void add(int i) {
         List<String[]> l = items();
-        l.add(new String[]{NAMES[i], String.valueOf(price(i)), String.valueOf(System.currentTimeMillis())});
+        l.add(new String[]{name(i), String.valueOf(price(i)), String.valueOf(System.currentTimeMillis())});
         write(l);
     }
     void reset() { write(new ArrayList<>()); }
@@ -68,7 +111,7 @@ class Budget {
     long left() { return limit() - spent(); }
     int percent() { return (int) Math.min(100, spent() * 100 / Math.max(1, limit())); }
     /** 0 lime, 1 yellow (over 50% used), 2 red (over 80% used). */
-    int level() { return spent() * 100 > limit() * 80 ? 2 : spent() * 100 > limit() * 50 ? 1 : 0; }
+    int level() { return spent() * 100 > limit() * alert() ? 2 : spent() * 100 > limit() * warn() ? 1 : 0; }
     int daysLeft() {
         Calendar c = Calendar.getInstance();
         return c.getActualMaximum(Calendar.DAY_OF_MONTH) - c.get(Calendar.DAY_OF_MONTH) + 1;

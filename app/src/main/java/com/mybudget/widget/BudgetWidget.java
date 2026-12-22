@@ -54,7 +54,7 @@ public class BudgetWidget extends AppWidgetProvider {
         int[] buttons = {R.id.b0, R.id.b1, R.id.b2, R.id.undo}, bgs = {R.id.b0bg, R.id.b1bg, R.id.b2bg, R.id.undobg}, labels = {R.id.b0t, R.id.b1t, R.id.b2t, R.id.undot};
         for (int i = 0; i < 4; i++) {
             v.setImageViewBitmap(bgs[i], face);
-            v.setTextViewText(labels[i], i < 3 ? Budget.NAMES[i] + "\n" + b.money(b.price(i)) : "Undo");
+            v.setTextViewText(labels[i], i < 3 ? b.name(i) + "\n" + b.money(b.price(i)) : "Undo");
             v.setTextColor(labels[i], k.colour(4));
             v.setTextViewTextSize(labels[i], TypedValue.COMPLEX_UNIT_SP, 12 * size);
             v.setOnClickPendingIntent(buttons[i], tap(c, i < 3 ? "add" + i : "undo", i));

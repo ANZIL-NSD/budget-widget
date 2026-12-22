@@ -3,6 +3,11 @@ package com.mybudget.widget;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
+import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
+import android.view.KeyEvent;
+import android.view.inputmethod.EditorInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -21,6 +26,11 @@ import android.widget.Toast;
 import java.math.BigDecimal;
 
 public class MainActivity extends Activity {
+    private static final String[] APPS = {"com.instagram.android", "com.google.android.youtube", "com.github.android"};
+    private static final String[] LINKS = {
+        "https://www.instagram.com/anziil.zyn?lqvp=Y29zZThxc2dwd3do",
+        "https://youtube.com/@webwizard17?si=62nkmHEmDq9vZcW4",
+        "https://github.com/ANZIL-NSD"};
     private int GOLD, CREAM, part;
     private Look k;
     private Budget b;
@@ -29,6 +39,10 @@ public class MainActivity extends Activity {
     private boolean open;
     private ScrollView mainScroll, menuScroll;
     private View shade;
+    private boolean advanced, speechReady;
+    private TextToSpeech voice;
+    private AlertDialog chat;
+    private TextView answer;
 
     @Override protected void onCreate(Bundle s) {
         super.onCreate(s);
@@ -38,10 +52,25 @@ public class MainActivity extends Activity {
             BudgetWidget.views(this).apply(this, new FrameLayout(this));
             Log.i("AnzoraTest", "widget ok");
         }
+        voice = new TextToSpeech(this, status -> speechReady = status == TextToSpeech.SUCCESS);
     }
 
     @Override protected void onResume() { super.onResume(); draw(); }
-    @Override protected void onPause() { super.onPause(); stop(); }
+    @Override protected void onPause() { super.onPause(); stop(); if (voice != null) voice.stop(); }
+    @Override protected void onDestroy() {
+        if (chat != null) chat.dismiss();
+        if (voice != null) voice.shutdown();
+        super.onDestroy();
+    }
+    @Override protected void onPostResume() {
+        super.onPostResume();
+        if (getIntent().hasExtra("pet")) { getIntent().removeExtra("pet"); talk(); }
+    }
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        if (code != 7 || result != RESULT_OK || data == null) return;
+        java.util.ArrayList<String> heard = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (heard != null && !heard.isEmpty()) { talk(); ask(heard.get(0)); }
+    }
     @Override public void onBackPressed() { if (open) slide(false); else super.onBackPressed(); }
 
     private void stop() {
@@ -64,8 +93,15 @@ public class MainActivity extends Activity {
         dots.setGravity(Gravity.CENTER);
         dots.setContentDescription("Open menu");
         dots.setBackground(Look.button(k.colour(2), GOLD, getResources().getDisplayMetrics().density));
-        dots.setLayoutParams(new LinearLayout.LayoutParams(dp(52), dp(52)));
-        ((LinearLayout.LayoutParams) dots.getLayoutParams()).gravity = Gravity.END;
+        LinearLayout top = new LinearLayout(this);
+        page.removeView(dots);
+        Pet pet = new Pet(this, GOLD, b.level());
+        pet.setOnClickListener(v -> talk());
+        top.addView(pet, new LinearLayout.LayoutParams(dp(58), dp(52)));
+        pet.setVisibility(b.on("pet") ? View.VISIBLE : View.INVISIBLE);
+        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        top.addView(dots, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        page.addView(top);
         dots.setOnClickListener(v -> slide(true));
         LinearLayout menu = column();
         menu.setPadding(dp(14), dp(20), dp(14), dp(32));
@@ -114,7 +150,7 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         for (int i = 0; i < 3; i++) {
             final int n = i;
-            Button x = button(Budget.NAMES[i] + "\n" + b.money(b.price(i)), 0, CREAM, v -> { b.add(n); changed(); });
+            Button x = button(b.name(i) + "\n" + b.money(b.price(i)), 0, CREAM, v -> { b.add(n); changed(); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(68 * k.text() / 100), 1);
             lp.setMargins(dp(3), dp(14), dp(3), 0);
             row.addView(x, lp);
@@ -139,7 +175,7 @@ public class MainActivity extends Activity {
         add(set, button("Currency: " + b.cur() + "  (tap to switch)", 0, CREAM, v -> { b.setCur(b.cur().equals("INR") ? "OMR" : "INR"); changed(); }));
         final EditText limit = field(set, "Monthly budget", b.limit());
         final EditText[] prices = new EditText[3];
-        for (int i = 0; i < 3; i++) prices[i] = field(set, Budget.NAMES[i] + " price", b.price(i));
+        for (int i = 0; i < 3; i++) prices[i] = field(set, b.name(i) + " price", b.price(i));
         add(set, button("Save", 1, 0xFF241705, v -> {
             try {
                 long[] p = new long[3];
@@ -177,32 +213,31 @@ public class MainActivity extends Activity {
         add(style, button("RGB rainbow lights: " + (k.rainbow() ? "On" : "Off"), 0, CREAM, v -> { k.flip("rainbow", k.rainbow()); changed(); }));
         add(style, button("Restore original look", 0, CREAM, v -> { k.reset(); changed(); }));
 
+        LinearLayout more = panel(menu, Look.shade(k.colour(1), 2.2f));
+        add(more, button("Advanced settings " + (advanced ? "▲" : "▼"), 1, 0xFF241705, v -> { advanced = !advanced; draw(); }));
+        if (advanced) advanced(more);
+
         // animated links at the foot of the main screen
         LinearLayout links = new LinearLayout(this);
-        String[][] all = {
-            {"Instagram", "https://www.instagram.com/anziil.zyn?lqvp=Y29zZThxc2dwd3do"},
-            {"YouTube", "https://youtube.com/@webwizard17?si=62nkmHEmDq9vZcW4"},
-            {"GitHub", "https://github.com/ANZIL-NSD"}};
+        String[][] all = {{"Instagram", LINKS[0]}, {"YouTube", LINKS[1]}, {"GitHub", LINKS[2]}};
         int[] art = {R.drawable.ic_photo, R.drawable.ic_video, R.drawable.ic_code};
         for (int i = 0; i < 3; i++) {
             final String url = all[i][1];
             LinearLayout one = column();
             one.setGravity(Gravity.CENTER_HORIZONTAL);
             android.widget.ImageView icon = new android.widget.ImageView(this);
-            icon.setImageResource(art[i]);
-            icon.setBackground(Look.box(k.colour(2), GOLD, dp(32)));
-            icon.setPadding(dp(15), dp(15), dp(15), dp(15));
+            try {
+                icon.setImageDrawable(getPackageManager().getApplicationIcon(APPS[i]));
+            } catch (android.content.pm.PackageManager.NameNotFoundException missing) {
+                icon.setImageResource(art[i]);
+                icon.setBackground(Look.box(k.colour(2), GOLD, dp(32)));
+                icon.setPadding(dp(15), dp(15), dp(15), dp(15));
+            }
             icon.setElevation(dp(6));
             one.addView(icon, new LinearLayout.LayoutParams(dp(62), dp(62)));
             text(one, all[i][0], 12, CREAM).setGravity(Gravity.CENTER);
             one.setContentDescription("Open my " + all[i][0]);
-            one.setOnClickListener(v -> {
-                try {
-                    startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)));
-                } catch (android.content.ActivityNotFoundException e) {
-                    Toast.makeText(this, "No app can open this link", Toast.LENGTH_SHORT).show();
-                }
-            });
+            one.setOnClickListener(v -> visit(url));
             links.addView(one, new LinearLayout.LayoutParams(0, -2, 1));
             beat(icon, "scaleX", i);
             beat(icon, "scaleY", i);
@@ -261,6 +296,180 @@ public class MainActivity extends Activity {
         a.setRepeatMode(ValueAnimator.REVERSE);
         a.start();
         alive.add(a);
+    }
+
+    private void visit(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(this, "No app can open this link", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private EditText words(LinearLayout into, String label, String value) {
+        text(into, label, 13, GOLD).setPadding(0, dp(12), 0, 0);
+        EditText e = new EditText(this);
+        e.setSingleLine();
+        e.setTextColor(CREAM);
+        e.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GOLD));
+        e.setText(value);
+        into.addView(e);
+        return e;
+    }
+
+    private void advanced(LinearLayout into) {
+        heading(into, "ADD ANY EXPENSE");
+        final EditText what = words(into, "What was it?", "");
+        final EditText much = words(into, "Amount", "");
+        much.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        add(into, button("Add expense", 0, CREAM, v -> {
+            try { b.add(what.getText().toString(), read(much)); changed(); }
+            catch (RuntimeException e) { Toast.makeText(this, "Enter an amount above zero", Toast.LENGTH_SHORT).show(); }
+        }));
+        final EditText[] names = new EditText[3];
+        for (int i = 0; i < 3; i++) names[i] = words(into, "Name of button " + (i + 1), b.name(i));
+        add(into, button("Save names", 0, CREAM, v -> {
+            for (int i = 0; i < 3; i++) b.name(i, names[i].getText().toString());
+            changed();
+        }));
+        final EditText warn = words(into, "Warning colour after % used", String.valueOf(b.warn()));
+        final EditText alert = words(into, "Alert colour after % used", String.valueOf(b.alert()));
+        warn.setInputType(InputType.TYPE_CLASS_NUMBER);
+        alert.setInputType(InputType.TYPE_CLASS_NUMBER);
+        add(into, button("Save limits", 0, CREAM, v -> {
+            try {
+                int a = Integer.parseInt(warn.getText().toString()), z = Integer.parseInt(alert.getText().toString());
+                if (a < 1 || z <= a || z > 99) throw new IllegalArgumentException();
+                b.thresholds(a, z);
+                changed();
+            } catch (RuntimeException e) {
+                Toast.makeText(this, "Use 1 to 99, with alert higher than warning", Toast.LENGTH_SHORT).show();
+            }
+        }));
+        add(into, button("Zora pet: " + (b.on("pet") ? "On" : "Off"), 0, CREAM, v -> { b.toggle("pet"); changed(); }));
+        add(into, button("Zora voice: " + (b.on("voice") ? "On" : "Off"), 0, CREAM, v -> { b.toggle("voice"); changed(); }));
+        add(into, button("Share this month's report", 0, CREAM, v -> startActivity(Intent.createChooser(
+                new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, b.report()), "Share report"))));
+    }
+
+    /** Zora's chat window: type or speak, and she answers or does it. */
+    private void talk() {
+        if (chat != null && chat.isShowing()) return;
+        LinearLayout box = column();
+        box.setPadding(dp(18), dp(12), dp(18), dp(18));
+        box.addView(new Pet(this, GOLD, b.level()), new LinearLayout.LayoutParams(-1, dp(90)));
+        answer = text(box, "Hi, I'm Zora. Try \"add chai\", \"spent 80 on taxi\", \"can I spend 500\" or \"advice\".", 16, CREAM);
+        answer.setGravity(Gravity.CENTER);
+        final EditText input = new EditText(this);
+        input.setHint("Ask Zora…");
+        input.setSingleLine();
+        input.setTextColor(CREAM);
+        input.setHintTextColor((CREAM & 0x00FFFFFF) | 0x88000000);
+        input.setBackgroundTintList(android.content.res.ColorStateList.valueOf(GOLD));
+        input.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        final Runnable send = () -> {
+            String said = input.getText().toString().trim();
+            if (!said.isEmpty()) { input.setText(""); ask(said); }
+        };
+        input.setOnEditorActionListener((v, id, event) -> {
+            if (event == null || event.getAction() == KeyEvent.ACTION_DOWN) send.run();
+            return true;
+        });
+        box.addView(input);
+        add(box, button("Ask", 1, 0xFF241705, v -> send.run()));
+        add(box, button("🎤  Speak", 0, CREAM, v -> {
+            voice.stop();
+            try {
+                startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN"), 7);
+            } catch (android.content.ActivityNotFoundException e) {
+                answer.setText("This phone has no voice input. Please type instead.");
+            }
+        }));
+        add(box, button("Advice", 0, CREAM, v -> ask("advice")));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        chat = new AlertDialog.Builder(this).setView(scroll).create();
+        chat.getWindow().setBackgroundDrawable(Look.box(Look.shade(k.colour(1), 2.2f), GOLD, dp(22)));
+        chat.show();
+        input.requestFocus();
+    }
+
+    private void say(String words) {
+        if (answer != null) answer.setText(words);
+        if (speechReady && b.on("voice")) voice.speak(words.replace("₹", "rupees ").replace("OMR", "rials"), TextToSpeech.QUEUE_FLUSH, null, "zora");
+    }
+
+    private void ask(String said) {
+        Brain.Command c = Brain.read(said, b.names());
+        long amount = Math.round(c.amount * 1000);
+        switch (c.what) {
+            case ADD:
+                for (int i = 0; i < c.count; i++) {
+                    if (amount > 0) b.add(b.name(c.index), amount); else b.add(c.index);
+                }
+                changed();
+                say("Added " + (c.count > 1 ? c.count + " × " : "") + b.name(c.index) + ". " + b.money(b.left()) + " left.");
+                break;
+            case CUSTOM:
+                if (amount <= 0) { say("That amount is too small."); break; }
+                b.add(c.word, amount);
+                changed();
+                say("Added " + b.money(amount) + " for " + c.word + ". " + b.money(b.left()) + " left.");
+                break;
+            case UNDO:
+                if (b.items().isEmpty()) { say("There is nothing to undo."); break; }
+                b.undo();
+                changed();
+                say("Undone. " + b.money(b.left()) + " left.");
+                break;
+            case RESET:
+                say("Please confirm the reset.");
+                new AlertDialog.Builder(this).setTitle("Reset this month?")
+                        .setMessage("This clears this month's " + b.cur() + " expenses.")
+                        .setPositiveButton("Reset", (d, w) -> { b.reset(); changed(); say("This month is reset."); })
+                        .setNegativeButton("Cancel", null).show();
+                break;
+            case BUDGET:
+                if (amount <= 0) { say("The budget must be above zero."); break; }
+                b.save(amount, new long[]{b.price(0), b.price(1), b.price(2)});
+                changed();
+                say("Your monthly budget is now " + b.money(amount) + ".");
+                break;
+            case AFFORD:
+                long cost = amount > 0 ? amount : b.price(c.index);
+                say(cost > b.left() ? "No. That is " + b.money(cost - b.left()) + " more than you have left."
+                        : cost > b.today() ? "You can, but it is above today's " + b.money(b.today()) + ". Spend less tomorrow."
+                        : "Yes. It fits within today's " + b.money(b.today()) + ".");
+                break;
+            case BALANCE:
+                say("You have " + b.money(b.left()) + " left of " + b.money(b.limit()) + ". You spent " + b.money(b.spent()) + ".");
+                break;
+            case TODAY:
+                say("Today you can spend " + b.money(b.today()) + ".");
+                break;
+            case ADVICE:
+                say(b.advice());
+                break;
+            case RECENT:
+                say(b.recent());
+                break;
+            case OPEN:
+                say("Opening " + c.word + ".");
+                visit(LINKS[c.word.equals("instagram") ? 0 : c.word.equals("youtube") ? 1 : 2]);
+                break;
+            case CURRENCY:
+                b.setCur(c.word);
+                changed();
+                say("Now using " + c.word + ".");
+                break;
+            case HELLO:
+                say("Hello! You have " + b.money(b.left()) + " left this month.");
+                break;
+            default:
+                say("I can add or undo expenses, check your balance, set your budget, open your links and give advice. Try \"add food\".");
+        }
     }
 
     private interface Pick { void set(int value); }

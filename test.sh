@@ -7,7 +7,7 @@ check() { n=$(saved); echo "$1: $n expenses saved"; [ "$n" = "$2" ]; adb shell p
 adb logcat -c
 # the version already on the phone, with one expense, then update over it
 adb install old.apk
-open_app; adb shell input tap 210 1060; sleep 3; check "old version" 1
+open_app; adb shell input tap 210 1196; sleep 3; check "old version" 1
 adb install -r app-debug.apk
 open_app; check "after update" 1
 adb shell input tap 210 1196; sleep 3; check "tap Chai" 2
@@ -21,6 +21,12 @@ adb exec-out screencap -p > screen.png
 adb shell am force-stop $P
 adb shell am start -W -n $P/.MainActivity --ez menu true --ez selftest true; sleep 6
 adb exec-out screencap -p > menu.png
+adb shell am force-stop $P
+adb shell am start -W -n $P/.MainActivity --ez pet true; sleep 6
+adb shell input text 'add%schai'; adb shell input keyevent 66; sleep 4; check "Zora adds chai" 3
+adb shell input text 'how%smuch%sdid%si%sspend%son%schai'; adb shell input keyevent 66; sleep 4; check "a question adds nothing" 3
+adb shell input text 'advice'; adb shell input keyevent 66; sleep 4; check "advice" 3
+adb exec-out screencap -p > pet.png
 adb logcat -d > log.txt
 if grep -A25 "FATAL EXCEPTION" log.txt | grep -B3 -A20 mybudget; then exit 1; fi
 if grep "ANR in $P" log.txt; then exit 1; fi
